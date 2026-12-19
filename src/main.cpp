@@ -59,11 +59,6 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         std::vector<PendingInput> queue;
     };
 
-    bool isCube(PlayerObject* p) {
-        return p && !p->m_isShip && !p->m_isDart && !p->m_isBird &&
-               !p->m_isRobot && !p->m_isSpider && !p->m_isSwing && !p->m_isBall;
-    }
-
     bool modeEnabled(bool isP1) {
         auto p = isP1 ? m_player1 : m_player2;
         if (!p) return false;
@@ -75,28 +70,39 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         if (p->m_isRobot)  return m->getSettingValue<bool>("m-robot");
         if (p->m_isSpider) return m->getSettingValue<bool>("m-spider");
         if (p->m_isSwing)  return m->getSettingValue<bool>("m-swing");
-        return false; // cubo desactivado
+        return m->getSettingValue<bool>("m-cube");
     }
 
-    // Prediccion ligera: NO llama a update(), solo estima si el jugador
-    // sigue vivo tras `delay` pasos segun su velocidad actual.
+    // Simulacion fantasma aislada: ejecuta pasos de fisica en un entorno
+    // controlado, con processQueuedButtons desactivado, y restaura todo.
     bool survives(PendingInput cand, int horizon) {
         auto pl = PlayLayer::get();
         if (!pl) return true;
+        auto f = m_fields.self();
 
-        auto p = cand.p1 ? m_player1 : m_player2;
-        if (!p) return true;
+        auto backupQueue = f->queue;
+        auto cp = pl->createCheckpoint();
 
-        if (!cand.down) return true;
+        g_simulating = true;
+        g_diedInSim = false;
 
-        // En modos que no son cubo, asumimos que el input es valido
-        if (!isCube(p)) return true;
+        // Aplicar el input candidato dentro de la simulacion
+        if (cand.delay == 0) {
+            GJBaseGameLayer::handleButton(cand.down, cand.button, cand.p1);
+        } else {
+            f->queue.push_back(cand);
+        }
 
-        // Cubo: si esta en el suelo, el click lo hara saltar.
-        if (p->m_isOnGround) return true;
+        // Avanzar fisica simulada. processQueuedButtons esta bloqueado
+        // por g_simulating, asi que no toca la cola real.
+        for (int i = 0; i < horizon && !g_diedInSim; i++) {
+            GJBaseGameLayer::update(1.f / 240.f);
+        }
 
-        // En el aire: solo sobrevive si el delay es 0 (click inmediato)
-        return cand.delay == 0;
+        g_simulating = false;
+        pl->loadFromCheckpoint(cp);
+        f->queue = backupQueue;
+        return !g_diedInSim;
     }
 
     void decide(PendingInput in) {
@@ -122,6 +128,7 @@ class $modify(AssistLayer, GJBaseGameLayer) {
             return;
         }
 
+        // Nada te salva: input original
         if (minDelay == 0) GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
         else               f->queue.push_back({minDelay, in.down, in.button, in.p1});
     }
@@ -131,13 +138,6 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         if (g_simulating || !m->getSettingValue<bool>("enabled") || !modeEnabled(isPlayer1)) {
             return GJBaseGameLayer::handleButton(down, button, isPlayer1);
         }
-
-        auto p = isPlayer1 ? m_player1 : m_player2;
-        // En cubo, dejar pasar el click normal para poder saltar
-        if (isCube(p)) {
-            return GJBaseGameLayer::handleButton(down, button, isPlayer1);
-        }
-
         m_fields->undecided.push_back({0, down, button, isPlayer1});
     }
 
