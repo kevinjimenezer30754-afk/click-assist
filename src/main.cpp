@@ -59,6 +59,11 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         std::vector<PendingInput> queue;
     };
 
+    bool isCube(PlayerObject* p) {
+        return p && !p->m_isShip && !p->m_isDart && !p->m_isBird &&
+               !p->m_isRobot && !p->m_isSpider && !p->m_isSwing && !p->m_isBall;
+    }
+
     bool modeEnabled(bool isP1) {
         auto p = isP1 ? m_player1 : m_player2;
         if (!p) return false;
@@ -70,7 +75,7 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         if (p->m_isRobot)  return m->getSettingValue<bool>("m-robot");
         if (p->m_isSpider) return m->getSettingValue<bool>("m-spider");
         if (p->m_isSwing)  return m->getSettingValue<bool>("m-swing");
-        return m->getSettingValue<bool>("m-cube");
+        return false; // cubo desactivado
     }
 
     // Prediccion ligera: NO llama a update(), solo estima si el jugador
@@ -82,23 +87,12 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         auto p = cand.p1 ? m_player1 : m_player2;
         if (!p) return true;
 
-        // Si el input es "soltar" en modo que no requiere mantener, no hay riesgo
         if (!cand.down) return true;
 
-        // Estimacion simple: si el jugador esta en el aire y el delay es
-        // mayor que el tiempo que le queda antes de caer, probablemente muere.
-        // En cubo: si esta en el suelo, un click lo salta; si ya esta en el aire,
-        // un click extra no lo salva.
-        if (p->m_isShip || p->m_isDart || p->m_isBird || p->m_isRobot ||
-            p->m_isSpider || p->m_isSwing || p->m_isBall) {
-            // En estos modos, mantener pulsado suele ser seguro si no hay obstaculo inmediato.
-            // Sin simulacion real, asumimos que el input es valido si no estamos
-            // en un estado de muerte inminente (velocidad vertical muy negativa en cubo).
-            return true;
-        }
+        // En modos que no son cubo, asumimos que el input es valido
+        if (!isCube(p)) return true;
 
-        // Cubo: si esta en el suelo (m_isOnGround), el click lo hara saltar.
-        // Si ya esta en el aire, retrasar el click no ayuda.
+        // Cubo: si esta en el suelo, el click lo hara saltar.
         if (p->m_isOnGround) return true;
 
         // En el aire: solo sobrevive si el delay es 0 (click inmediato)
@@ -137,6 +131,13 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         if (g_simulating || !m->getSettingValue<bool>("enabled") || !modeEnabled(isPlayer1)) {
             return GJBaseGameLayer::handleButton(down, button, isPlayer1);
         }
+
+        auto p = isPlayer1 ? m_player1 : m_player2;
+        // En cubo, dejar pasar el click normal para poder saltar
+        if (isCube(p)) {
+            return GJBaseGameLayer::handleButton(down, button, isPlayer1);
+        }
+
         m_fields->undecided.push_back({0, down, button, isPlayer1});
     }
 
