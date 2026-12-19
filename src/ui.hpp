@@ -28,7 +28,7 @@ protected:
     bool init() {
         if (!Popup::init(300.f, 290.f)) return false;
 
-        this->setTitle("Click Assist");
+        this->setTitle("Ghost Assist");
         auto size = m_mainLayer->getContentSize();
         float top = size.height - 45.f;
 
@@ -90,7 +90,6 @@ protected:
 
     void onToggle(CCObject* sender) {
         auto t = static_cast<CCMenuItemToggler*>(sender);
-        // en el callback, isToggled() devuelve el estado anterior
         Mod::get()->setSettingValue<bool>(t->getID(), !t->isToggled());
     }
 
