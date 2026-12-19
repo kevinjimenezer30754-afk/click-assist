@@ -2,7 +2,7 @@
 #include <Geode/Geode.hpp>
 using namespace geode::prelude;
 
-class AssistPopup : public Popup<> {
+class AssistPopup : public Popup {
 protected:
     Slider* m_windowSlider = nullptr;
     Slider* m_horizonSlider = nullptr;
@@ -25,7 +25,9 @@ protected:
         m_mainLayer->addChild(l);
     }
 
-    bool setup() override {
+    bool init() {
+        if (!Popup::init(300.f, 290.f)) return false;
+
         this->setTitle("Click Assist");
         auto size = m_mainLayer->getContentSize();
         float top = size.height - 45.f;
@@ -35,10 +37,8 @@ protected:
         menu->setContentSize(size);
         m_mainLayer->addChild(menu);
 
-        // Interruptor principal
         addToggle(menu, "enabled", "ACTIVAR", {size.width / 2 - 30.f, top}, 0.8f);
 
-        // Modos de juego en 2 columnas
         auto sep = CCLabelBMFont::create("Modos de juego", "goldFont.fnt");
         sep->setScale(0.5f);
         sep->setPosition({size.width / 2, top - 30.f});
@@ -46,9 +46,9 @@ protected:
 
         struct M { char const* key; char const* name; };
         M modes[] = {
-            {"m-cube", "Cubo"},   {"m-ship", "Nave"},
-            {"m-ball", "Bola"},   {"m-ufo", "UFO"},
-            {"m-wave", "Wave"},   {"m-robot", "Robot"},
+            {"m-cube", "Cubo"},     {"m-ship", "Nave"},
+            {"m-ball", "Bola"},     {"m-ufo", "UFO"},
+            {"m-wave", "Wave"},     {"m-robot", "Robot"},
             {"m-spider", "Spider"}, {"m-swing", "Swing"},
         };
         for (int i = 0; i < 8; i++) {
@@ -57,7 +57,6 @@ protected:
             addToggle(menu, modes[i].key, modes[i].name, {x, y});
         }
 
-        // Slider: ventana
         int w = (int)Mod::get()->getSettingValue<int64_t>("window");
         m_windowSlider = Slider::create(this, menu_selector(AssistPopup::onWindow), 0.8f);
         m_windowSlider->setPosition({size.width / 2, 62.f});
@@ -68,7 +67,6 @@ protected:
         m_windowLabel->setPosition({size.width / 2, 80.f});
         m_mainLayer->addChild(m_windowLabel);
 
-        // Slider: horizonte
         int h = (int)Mod::get()->getSettingValue<int64_t>("horizon");
         m_horizonSlider = Slider::create(this, menu_selector(AssistPopup::onHorizon), 0.8f);
         m_horizonSlider->setPosition({size.width / 2, 25.f});
@@ -111,7 +109,7 @@ protected:
 public:
     static AssistPopup* create() {
         auto ret = new AssistPopup();
-        if (ret->initAnchored(300.f, 290.f, "GJ_square05.png")) {
+        if (ret->init()) {
             ret->autorelease();
             return ret;
         }
