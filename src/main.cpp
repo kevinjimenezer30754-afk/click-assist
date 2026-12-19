@@ -55,7 +55,8 @@ class $modify(AssistPause, PauseLayer) {
 // ---------- LOGICA PRINCIPAL ----------
 class $modify(AssistLayer, GJBaseGameLayer) {
     struct Fields {
-        std::vector<PendingInput> queue;
+        std::vector<PendingInput> undecided; // clicks esperando decision
+        std::vector<PendingInput> queue;     // clicks decididos, con cuenta regresiva
     };
 
     bool modeEnabled(bool isP1) {
@@ -72,7 +73,7 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         return m->getSettingValue<bool>("m-cube");
     }
 
-    // Simula `horizon` pasos aplicando el input con retraso `d`.
+    // Simula `horizon` pasos aplicando el input con retraso cand.delay.
     bool survives(PendingInput cand, int horizon) {
         auto pl = PlayLayer::get();
         if (!pl) return true;
@@ -100,33 +101,62 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         return !g_diedInSim;
     }
 
-    void handleButton(bool down, int button, bool isPlayer1) {
+    // Decide cuanto retrasar un click (se llama al inicio del frame, nunca dentro de processQueuedButtons)
+    void decide(PendingInput in) {
         auto m = Mod::get();
-        if (g_simulating || !m->getSettingValue<bool>("enabled") || !modeEnabled(isPlayer1)) {
-            return GJBaseGameLayer::handleButton(down, button, isPlayer1);
-        }
-
         auto f = m_fields.self();
         int window  = (int)m->getSettingValue<int64_t>("window");
         int horizon = (int)m->getSettingValue<int64_t>("horizon");
+
+        if (!PlayLayer::get()) {
+            GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
+            return;
+        }
 
         // Para no desordenar press/release: no antes del ultimo pendiente
         int minDelay = 0;
         for (auto& q : f->queue) minDelay = std::max(minDelay, q.delay);
 
         for (int d = minDelay; d <= minDelay + window; d++) {
-            PendingInput cand{d, down, button, isPlayer1};
+            PendingInput cand{d, in.down, in.button, in.p1};
             if (!survives(cand, horizon)) continue;
 
-            if (d == 0) GJBaseGameLayer::handleButton(down, button, isPlayer1);
+            if (d == 0) GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
             else        f->queue.push_back(cand);
             return;
         }
         // Nada te salva: input original
-        if (minDelay == 0) GJBaseGameLayer::handleButton(down, button, isPlayer1);
-        else               f->queue.push_back({minDelay, down, button, isPlayer1});
+        if (minDelay == 0) GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
+        else               f->queue.push_back({minDelay, in.down, in.button, in.p1});
     }
 
+    // handleButton solo ANOTA el click, no simula
+    void handleButton(bool down, int button, bool isPlayer1) {
+        auto m = Mod::get();
+        if (g_simulating || !m->getSettingValue<bool>("enabled") || !modeEnabled(isPlayer1)) {
+            return GJBaseGameLayer::handleButton(down, button, isPlayer1);
+        }
+        m_fields->undecided.push_back({0, down, button, isPlayer1});
+    }
+
+    // Durante la simulacion no tocamos la lista real de clicks
+    void processQueuedButtons(float dt, bool clearInputQueue) {
+        if (g_simulating) return;
+        GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);
+    }
+
+    // Al inicio del frame decidimos los clicks pendientes
+    void update(float dt) {
+        auto f = m_fields.self();
+        if (!g_simulating && !f->undecided.empty()) {
+            auto list = f->undecided;
+            f->undecided.clear();
+            for (auto& in : list) decide(in);
+        }
+        GJBaseGameLayer::update(dt);
+    }
+
+    // Cuenta regresiva de los clicks retrasados
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto f = m_fields.self();
         if (!isHalfTick) {
