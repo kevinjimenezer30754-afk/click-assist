@@ -1,0 +1,22 @@
+{
+  "geode": "v6.1.0",
+  "gd": { "win": "*" },
+  "id": "tunombre.click-assist",
+  "name": "Click Assist",
+  "version": "v0.1.0",
+  "developer": "tunombre",
+  "description": "Experimental: corrige el timing de tus clicks y releases. Solo para safe mode.",
+  "settings": {
+    "enabled":  { "type": "bool", "default": true,  "name": "Activar" },
+    "window":   { "type": "int",  "default": 6,  "min": 1,  "max": 30,  "name": "Ventana (pasos de fisica)" },
+    "horizon":  { "type": "int",  "default": 60, "min": 20, "max": 200, "name": "Horizonte de simulacion" },
+    "m-cube":   { "type": "bool", "default": true, "name": "Cubo" },
+    "m-ship":   { "type": "bool", "default": true, "name": "Nave" },
+    "m-ball":   { "type": "bool", "default": true, "name": "Bola" },
+    "m-ufo":    { "type": "bool", "default": true, "name": "UFO" },
+    "m-wave":   { "type": "bool", "default": true, "name": "Wave" },
+    "m-robot":  { "type": "bool", "default": true, "name": "Robot" },
+    "m-spider": { "type": "bool", "default": true, "name": "Spider" },
+    "m-swing":  { "type": "bool", "default": true, "name": "Swing" }
+  }
+}
