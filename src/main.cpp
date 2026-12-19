@@ -18,8 +18,8 @@ struct PendingInput {
 
 // ---------- SAFE MODE + deteccion de muerte en simulacion ----------
 class $modify(AssistPlayLayer, PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         m_isTestMode = true;   // no guarda progreso
         return true;
     }
@@ -127,17 +127,19 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         else               f->queue.push_back({minDelay, down, button, isPlayer1});
     }
 
-    void processCommands(float dt) {
+    void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto f = m_fields.self();
-        for (auto it = f->queue.begin(); it != f->queue.end();) {
-            if (--(it->delay) <= 0) {
-                auto in = *it;
-                it = f->queue.erase(it);
-                GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
-            } else {
-                ++it;
+        if (!isHalfTick) {
+            for (auto it = f->queue.begin(); it != f->queue.end();) {
+                if (--(it->delay) <= 0) {
+                    auto in = *it;
+                    it = f->queue.erase(it);
+                    GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
+                } else {
+                    ++it;
+                }
             }
         }
-        GJBaseGameLayer::processCommands(dt);
+        GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
     }
 };
