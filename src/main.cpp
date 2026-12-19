@@ -20,12 +20,12 @@ struct PendingInput {
 class $modify(AssistPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
-        m_isTestMode = true;   // no guarda progreso
+        m_isTestMode = true;
         return true;
     }
 
     void levelComplete() {
-        m_isTestMode = true;   // no guarda completado
+        m_isTestMode = true;
         PlayLayer::levelComplete();
     }
 
@@ -55,8 +55,8 @@ class $modify(AssistPause, PauseLayer) {
 // ---------- LOGICA PRINCIPAL ----------
 class $modify(AssistLayer, GJBaseGameLayer) {
     struct Fields {
-        std::vector<PendingInput> undecided; // clicks esperando decision
-        std::vector<PendingInput> queue;     // clicks decididos, con cuenta regresiva
+        std::vector<PendingInput> undecided;
+        std::vector<PendingInput> queue;
     };
 
     bool modeEnabled(bool isP1) {
@@ -73,35 +73,38 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         return m->getSettingValue<bool>("m-cube");
     }
 
-    // Simula `horizon` pasos aplicando el input con retraso cand.delay.
+    // Prediccion ligera: NO llama a update(), solo estima si el jugador
+    // sigue vivo tras `delay` pasos segun su velocidad actual.
     bool survives(PendingInput cand, int horizon) {
         auto pl = PlayLayer::get();
         if (!pl) return true;
-        auto f = m_fields.self();
 
-        auto backupQueue = f->queue;
-        auto cp = pl->createCheckpoint();
+        auto p = cand.p1 ? m_player1 : m_player2;
+        if (!p) return true;
 
-        g_simulating = true;
-        g_diedInSim = false;
+        // Si el input es "soltar" en modo que no requiere mantener, no hay riesgo
+        if (!cand.down) return true;
 
-        if (cand.delay == 0) {
-            GJBaseGameLayer::handleButton(cand.down, cand.button, cand.p1);
-        } else {
-            f->queue.push_back(cand);
+        // Estimacion simple: si el jugador esta en el aire y el delay es
+        // mayor que el tiempo que le queda antes de caer, probablemente muere.
+        // En cubo: si esta en el suelo, un click lo salta; si ya esta en el aire,
+        // un click extra no lo salva.
+        if (p->m_isShip || p->m_isDart || p->m_isBird || p->m_isRobot ||
+            p->m_isSpider || p->m_isSwing || p->m_isBall) {
+            // En estos modos, mantener pulsado suele ser seguro si no hay obstaculo inmediato.
+            // Sin simulacion real, asumimos que el input es valido si no estamos
+            // en un estado de muerte inminente (velocidad vertical muy negativa en cubo).
+            return true;
         }
 
-        for (int i = 0; i < horizon && !g_diedInSim; i++) {
-            GJBaseGameLayer::update(1.f / 240.f);
-        }
+        // Cubo: si esta en el suelo (m_isOnGround), el click lo hara saltar.
+        // Si ya esta en el aire, retrasar el click no ayuda.
+        if (p->m_isOnGround) return true;
 
-        g_simulating = false;
-        pl->loadFromCheckpoint(cp);
-        f->queue = backupQueue;
-        return !g_diedInSim;
+        // En el aire: solo sobrevive si el delay es 0 (click inmediato)
+        return cand.delay == 0;
     }
 
-    // Decide cuanto retrasar un click (se llama al inicio del frame, nunca dentro de processQueuedButtons)
     void decide(PendingInput in) {
         auto m = Mod::get();
         auto f = m_fields.self();
@@ -113,7 +116,6 @@ class $modify(AssistLayer, GJBaseGameLayer) {
             return;
         }
 
-        // Para no desordenar press/release: no antes del ultimo pendiente
         int minDelay = 0;
         for (auto& q : f->queue) minDelay = std::max(minDelay, q.delay);
 
@@ -125,12 +127,11 @@ class $modify(AssistLayer, GJBaseGameLayer) {
             else        f->queue.push_back(cand);
             return;
         }
-        // Nada te salva: input original
+
         if (minDelay == 0) GJBaseGameLayer::handleButton(in.down, in.button, in.p1);
         else               f->queue.push_back({minDelay, in.down, in.button, in.p1});
     }
 
-    // handleButton solo ANOTA el click, no simula
     void handleButton(bool down, int button, bool isPlayer1) {
         auto m = Mod::get();
         if (g_simulating || !m->getSettingValue<bool>("enabled") || !modeEnabled(isPlayer1)) {
@@ -139,13 +140,11 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         m_fields->undecided.push_back({0, down, button, isPlayer1});
     }
 
-    // Durante la simulacion no tocamos la lista real de clicks
     void processQueuedButtons(float dt, bool clearInputQueue) {
         if (g_simulating) return;
         GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);
     }
 
-    // Al inicio del frame decidimos los clicks pendientes
     void update(float dt) {
         auto f = m_fields.self();
         if (!g_simulating && !f->undecided.empty()) {
@@ -156,7 +155,6 @@ class $modify(AssistLayer, GJBaseGameLayer) {
         GJBaseGameLayer::update(dt);
     }
 
-    // Cuenta regresiva de los clicks retrasados
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         auto f = m_fields.self();
         if (!isHalfTick) {
